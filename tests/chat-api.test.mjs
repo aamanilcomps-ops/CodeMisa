@@ -64,6 +64,7 @@ test('chat API returns Gemini reply and sends the configured key and prompt', as
 
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, {reply:'Hello back'});
+  assert.match(requestUrl.pathname, /models\/gemini-3\.5-flash-lite:generateContent$/);
   assert.equal(requestUrl.searchParams.get('key'), 'test-key');
   assert.deepEqual(requestBody.contents, [{parts:[{text:'Hello'}]}]);
 });
@@ -94,6 +95,7 @@ test('code generation uses Gemini until OpenAI succeeds', async () => {
   await codeHandler({method:'POST', body:{prompt:'write code'}}, res);
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, {code:'console.log("gemini")', provider:'gemini'});
+  assert.match(requestUrl.pathname, /models\/gemini-3\.5-flash-lite:generateContent$/);
   assert.equal(requestUrl.searchParams.get('key'), 'gemini-key');
 });
 

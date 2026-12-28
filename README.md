@@ -8,7 +8,7 @@ Set environment variables in the local environment or in the Vercel project sett
 
 | Variable | Used for |
 | --- | --- |
-| `GEMINI_API_KEY` | Chat replies through Gemini 2.5 Flash |
+| `GEMINI_API_KEY` | Chat replies and fallback generation through Gemini 3.5 Flash Lite |
 | `OPENAI_API_KEY` | Preferred provider for code and image generation when available |
 | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` | Google sign-in |
 | `NEXTAUTH_SECRET` | NextAuth session signing |
