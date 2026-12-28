@@ -3,6 +3,7 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
+    "test": "node --test",
     "postinstall": "prisma skills sync || exit 0"
   },
   "dependencies": {

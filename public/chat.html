@@ -1,1 +1,210 @@
-<!DOCTYPE html><html><head><meta name=viewport content=width=device-width,initial-scale=1><title>MISA Chat</title><style>body{margin:0;background:#050a14;color:#fff;font-family:system-ui;display:flex;flex-direction:column;height:100vh}.box{flex:1;overflow:auto;padding:20px}.msg{background:rgba(255,255,255,0.08);padding:12px 16px;border-radius:16px;margin:10px 0;max-width:80%;white-space:pre-wrap}.msg[user]{background:#00f0ff;color:#000;margin-left:auto}#i{flex:1;background:#111a2e;color:#fff;border:1px solid #00f0ff33;border-radius:999px;padding:14px 18px;outline:none}button{border:none;border-radius:999px;padding:10px 14px;cursor:pointer}</style></head><body><div class=box id=box><div class=msg>Hi, I am MISA — ask, image: prompt, or code: build landing page</div></div><div style=display:flex;gap:6px;padding:10px;align-items:center><input id=i placeholder="Ask / image: / code: ..."><input type=file id=f style=display:none onchange=upload()><button onclick=f.click() style=background:#1a2a4a;color:#fff>📎</button><button onclick=listen() style=background:#1a2a4a;color:#fff>🎤</button><button onclick=sendCode() style=background:#7c3aed;color:#fff>Code</button><button onclick=send() style=background:#00f0ff>→</button></div><script>function speak(t){speechSynthesis.speak(new SpeechSynthesisUtterance(t))}function listen(){let r=new(window.SpeechRecognition||window.webkitSpeechRecognition)();r.lang='en-US';r.onresult=e=>{i.value=e.results[0][0].transcript;send()};r.start()}async function upload(){let file=f.files[0];if(!file)return;box.innerHTML+=<div class=msg user>📎 ${file.name}</div>;let d=new FormData();d.append('file',file);let r=await fetch('/api/upload',{method:'POST',body:d});let j=await r.json();box.innerHTML+=<div class=msg>📄 Received: ${j.name}</div>}async function sendCode(){let v=i.value;if(!v)return;box.innerHTML+=<div class=msg user>code: ${v}</div>;i.value='';box.innerHTML+=<div class=msg>Generating code...</div>;let r=await fetch('/api/code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:v})});let j=await r.json();let code=j.code;localStorage.setItem('misa_code',code);box.innerHTML+=<div class=msg><pre style="white-space:pre-wrap">${code.replace(/</g,'&lt;')}</pre><br><a href="editor.html" target="_blank" style="color:#00f0ff">Open in Live Editor ▶</a> | <a href="#" onclick="navigator.clipboard.writeText(localStorage.getItem('misa_code'))" style="color:#00f0ff">Copy</a></div>}async function send(){let v=i.value;if(!v)return;box.innerHTML+=<div class=msg user>${v}</div>;i.value='';if(v.toLowerCase().startsWith('image:')){let p=v.slice(6);box.innerHTML+=<div class=msg>Generating image...</div>;let r=await fetch('/api/image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p})});let j=await r.json();box.innerHTML+=<div class=msg><img src="${j.url}" style="max-width:100%;border-radius:12px"><br><a href="${j.url}" download style="color:#00f0ff">Download</a></div>}else{let r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:v})});let j=await r.json();box.innerHTML+=<div class=msg>${j.reply}</div>;speak(j.reply)}}</script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>MISA Chat</title>
+  <style>
+    body{margin:0;background:#050a14;color:#fff;font-family:system-ui;display:flex;flex-direction:column;height:100vh}
+    .box{flex:1;overflow:auto;padding:20px}
+    .msg{background:rgba(255,255,255,.08);padding:12px 16px;border-radius:16px;margin:10px 0;max-width:80%;white-space:pre-wrap;overflow-wrap:anywhere}
+    .msg.user{background:#00f0ff;color:#000;margin-left:auto}
+    #i{flex:1;min-width:0;background:#111a2e;color:#fff;border:1px solid #00f0ff33;border-radius:999px;padding:14px 18px;outline:none}
+    button{border:none;border-radius:999px;padding:10px 14px;cursor:pointer}
+    button:disabled{opacity:.55;cursor:wait}
+    a{color:#00f0ff}
+  </style>
+</head>
+<body>
+  <div class="box" id="box" aria-live="polite">
+    <div class="msg">Hi, I am MISA — ask, image: prompt, or code: build landing page</div>
+  </div>
+  <div style="display:flex;gap:6px;padding:10px;align-items:center">
+    <input id="i" placeholder="Ask / image: / code: ..." aria-label="Message">
+    <input type="file" id="f" hidden>
+    <button id="attach" type="button" aria-label="Attach file">📎</button>
+    <button id="voice" type="button" aria-label="Voice input">🎤</button>
+    <button id="code" type="button">Code</button>
+    <button id="send" type="button" aria-label="Send">→</button>
+  </div>
+  <script>
+    const box = document.getElementById('box');
+    const input = document.getElementById('i');
+    const fileInput = document.getElementById('f');
+    const sendButton = document.getElementById('send');
+    const codeButton = document.getElementById('code');
+
+    function addMessage(text, user = false) {
+      const message = document.createElement('div');
+      message.className = user ? 'msg user' : 'msg';
+      message.textContent = text;
+      box.append(message);
+      box.scrollTop = box.scrollHeight;
+      return message;
+    }
+
+    async function readResponse(response) {
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || `Request failed (${response.status})`);
+      }
+      return result;
+    }
+
+    function setBusy(busy) {
+      sendButton.disabled = busy;
+      codeButton.disabled = busy;
+      input.disabled = busy;
+    }
+
+    function speak(text) {
+      if ('speechSynthesis' in window && text) {
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+      }
+    }
+
+    async function send() {
+      const message = input.value.trim();
+      if (!message || sendButton.disabled) return;
+
+      addMessage(message, true);
+      input.value = '';
+      setBusy(true);
+      const pending = addMessage(message.toLowerCase().startsWith('image:') ? 'Generating image...' : 'Thinking...');
+
+      try {
+        if (message.toLowerCase().startsWith('image:')) {
+          const result = await readResponse(await fetch('/api/image', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({prompt: message.slice(6).trim()})
+          }));
+          const imageUrl = new URL(result.url, window.location.href);
+          const isHttpImage = imageUrl.protocol === 'http:' || imageUrl.protocol === 'https:';
+          const isDataImage = /^data:image\/[a-z0-9.+-]+;base64,/i.test(result.url);
+          if (!isHttpImage && !isDataImage) {
+            throw new Error('The image service returned an invalid URL');
+          }
+          pending.remove();
+          const imageMessage = document.createElement('div');
+          imageMessage.className = 'msg';
+          const image = document.createElement('img');
+          image.src = imageUrl.href;
+          image.alt = 'Generated image';
+          image.style.cssText = 'max-width:100%;border-radius:12px';
+          const download = document.createElement('a');
+          download.href = imageUrl.href;
+          download.download = '';
+          download.textContent = 'Download';
+          imageMessage.append(image, document.createElement('br'), download);
+          box.append(imageMessage);
+        } else {
+          const result = await readResponse(await fetch('/api/chat', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({message})
+          }));
+          if (typeof result.reply !== 'string' || !result.reply.trim()) {
+            throw new Error('The chat service returned an empty reply');
+          }
+          pending.textContent = result.reply;
+          speak(result.reply);
+        }
+      } catch (error) {
+        pending.textContent = `Request failed: ${error.message}`;
+      } finally {
+        setBusy(false);
+        box.scrollTop = box.scrollHeight;
+        input.focus();
+      }
+    }
+
+    async function sendCode() {
+      const prompt = input.value.trim();
+      if (!prompt || codeButton.disabled) return;
+
+      addMessage(`code: ${prompt}`, true);
+      input.value = '';
+      setBusy(true);
+      const pending = addMessage('Generating code...');
+      try {
+        const result = await readResponse(await fetch('/api/code', {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({prompt})
+        }));
+        if (typeof result.code !== 'string' || !result.code) {
+          throw new Error('The code service returned no code');
+        }
+        localStorage.setItem('misa_code', result.code);
+        pending.remove();
+
+        const message = document.createElement('div');
+        message.className = 'msg';
+        const pre = document.createElement('pre');
+        pre.style.whiteSpace = 'pre-wrap';
+        pre.textContent = result.code;
+        const editorLink = document.createElement('a');
+        editorLink.href = 'editor.html';
+        editorLink.target = '_blank';
+        editorLink.rel = 'noopener';
+        editorLink.textContent = 'Open in Live Editor';
+        message.append(pre, editorLink);
+        box.append(message);
+      } catch (error) {
+        pending.textContent = `Code generation failed: ${error.message}`;
+      } finally {
+        setBusy(false);
+        box.scrollTop = box.scrollHeight;
+        input.focus();
+      }
+    }
+
+    async function upload() {
+      const file = fileInput.files[0];
+      if (!file) return;
+      addMessage(`📎 ${file.name}`, true);
+      const pending = addMessage('Uploading file...');
+      const data = new FormData();
+      data.append('file', file);
+      try {
+        const result = await readResponse(await fetch('/api/upload', {method:'POST', body:data}));
+        pending.textContent = `📄 Received: ${result.name || file.name}`;
+      } catch (error) {
+        pending.textContent = `Upload failed: ${error.message}`;
+      } finally {
+        fileInput.value = '';
+      }
+    }
+
+    function listen() {
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Recognition) {
+        addMessage('Voice input is not supported by this browser.');
+        return;
+      }
+      const recognition = new Recognition();
+      recognition.lang = 'en-US';
+      recognition.onresult = event => {
+        input.value = event.results[0][0].transcript;
+        send();
+      };
+      recognition.onerror = event => addMessage(`Voice input failed: ${event.error}`);
+      recognition.start();
+    }
+
+    sendButton.addEventListener('click', send);
+    codeButton.addEventListener('click', sendCode);
+    document.getElementById('attach').addEventListener('click', () => fileInput.click());
+    document.getElementById('voice').addEventListener('click', listen);
+    fileInput.addEventListener('change', upload);
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        send();
+      }
+    });
+  </script>
+</body>
+</html>
