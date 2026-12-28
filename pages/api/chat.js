@@ -1,20 +1,12 @@
-export default async function handler(req, res) {
-try {
-const { message } = req.body || {};
-const r = await fetch("https://api.openai.com/v1/chat/completions", {
-method: "POST",
-headers: {
-"Content-Type": "application/json",
-"Authorization": `Bearer ${process.env.OPENAI_API_KEY}`
-},
-body: JSON.stringify({
-model: "gpt-4o-mini",
-messages: [{ role: "user", content: message }]
-})
-});
-const j = await r.json();
-res.status(200).json(j);
-} catch (e) {
-res.status(500).json({ error: String(e) });
-}
+import { askGemini } from "../../lib/gemini"
+export default async function handler(req,res){
+  if(req.method !== "POST") return res.status(405).json({error:"POST only"})
+  const { message } = req.body || {}
+  if(!message) return res.status(400).json({error:"message required"})
+  try{
+    const reply = await askGemini(message)
+    res.status(200).json({ reply })
+  }catch(e){
+    res.status(500).json({ error: String(e.message || e) })
+  }
 }
